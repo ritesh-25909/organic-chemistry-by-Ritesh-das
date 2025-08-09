@@ -1,0 +1,890 @@
+<script type="text/javascript">
+        var gk_isXlsx = false;
+        var gk_xlsxFileLookup = {};
+        var gk_fileData = {};
+        function filledCell(cell) {
+          return cell !== '' && cell != null;
+        }
+        function loadFileData(filename) {
+        if (gk_isXlsx && gk_xlsxFileLookup[filename]) {
+            try {
+                var workbook = XLSX.read(gk_fileData[filename], { type: 'base64' });
+                var firstSheetName = workbook.SheetNames[0];
+                var worksheet = workbook.Sheets[firstSheetName];
+
+                // Convert sheet to JSON to filter blank rows
+                var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: false, defval: '' });
+                // Filter out blank rows (rows where all cells are empty, null, or undefined)
+                var filteredData = jsonData.filter(row => row.some(filledCell));
+
+                // Heuristic to find the header row by ignoring rows with fewer filled cells than the next row
+                var headerRowIndex = filteredData.findIndex((row, index) =>
+                  row.filter(filledCell).length >= filteredData[index + 1]?.filter(filledCell).length
+                );
+                // Fallback
+                if (headerRowIndex === -1 || headerRowIndex > 25) {
+                  headerRowIndex = 0;
+                }
+
+                // Convert filtered JSON back to CSV
+                var csv = XLSX.utils.aoa_to_sheet(filteredData.slice(headerRowIndex)); // Create a new sheet from filtered array of arrays
+                csv = XLSX.utils.sheet_to_csv(csv, { header: 1 });
+                return csv;
+            } catch (e) {
+                console.error(e);
+                return "";
+            }
+        }
+        return gk_fileData[filename] || "";
+        }
+        </script><!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Organic Chemistry Notes</title>
+    <!-- MathJax for rendering equations -->
+    <script src="https://polyfill.io/v3/polyfill.min.js?features=es6"></script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* General Reset and Base Styles */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Poppins', sans-serif;
+        }
+
+        body {
+            background: linear-gradient(135deg, #1a1c2c, #2c2e4c);
+            color: #e0e0e0;
+            line-height: 1.6;
+            font-size: 16px;
+            overflow-x: hidden;
+            transition: background 0.3s, color 0.3s;
+        }
+
+        body.light-mode {
+            background: linear-gradient(135deg, #f5f7fa, #c3cfe2);
+            color: #333;
+        }
+
+        /* Header Styles */
+        header {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            background: rgba(10, 10, 30, 0.95);
+            backdrop-filter: blur(10px);
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 1000;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3);
+        }
+
+        header.light-mode {
+            background: rgba(255, 255, 255, 0.95);
+            color: #333;
+        }
+
+        header h1 {
+            font-size: 1.8rem;
+            background: linear-gradient(90deg, #00f7ff, #007bff);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .theme-toggle {
+            background: none;
+            border: none;
+            color: #00f7ff;
+            font-size: 1.2rem;
+            cursor: pointer;
+        }
+
+        /* Search Bar */
+        .search-container {
+            position: relative;
+        }
+
+        #search-bar {
+            padding: 8px 12px;
+            border: none;
+            border-radius: 20px;
+            background: rgba(255, 255, 255, 0.1);
+            color: #e0e0e0;
+            width: 200px;
+        }
+
+        #search-bar:focus {
+            outline: none;
+            box-shadow: 0 0 5px #00f7ff;
+        }
+
+        /* Table of Contents */
+        .toc {
+            position: fixed;
+            top: 80px;
+            left: 0;
+            width: 250px;
+            height: calc(100vh - 80px);
+            background: rgba(20, 20, 40, 0.9);
+            padding: 20px;
+            overflow-y: auto;
+            transform: translateX(-100%);
+            transition: transform 0.3s ease;
+        }
+
+        .toc.open {
+            transform: translateX(0);
+        }
+
+        .toc h2 {
+            font-size: 1.3rem;
+            color: #00f7ff;
+            margin-bottom: 15px;
+        }
+
+        .toc ul {
+            list-style: none;
+        }
+
+        .toc ul li {
+            margin: 10px 0;
+        }
+
+        .toc ul li a {
+            color: #e0e0e0;
+            text-decoration: none;
+            font-size: 0.95rem;
+            transition: color 0.3s;
+        }
+
+        .toc ul li a:hover {
+            color: #00f7ff;
+        }
+
+        .toc-toggle {
+            display: none;
+            font-size: 1.5rem;
+            background: none;
+            border: none;
+            color: #00f7ff;
+            cursor: pointer;
+        }
+
+        @media (max-width: 768px) {
+            .toc {
+                width: 100%;
+                height: auto;
+                max-height: 50vh;
+            }
+
+            .toc-toggle {
+                display: block;
+            }
+        }
+
+        /* Main Content */
+        .content {
+            margin-left: 280px;
+            padding: 100px 20px 20px;
+            max-width: 900px;
+            margin: 0 auto; /* Center the content */
+        }
+
+        @media (max-width: 768px) {
+            .content {
+                margin-left: 0;
+            }
+        }
+
+        .chapter {
+            margin-bottom: 40px;
+            background: rgba(20, 20, 40, 0.7);
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+            animation: fadeIn 0.5s ease-in;
+        }
+
+        .chapter.light-mode {
+            background: rgba(255, 255, 255, 0.9);
+            color: #333;
+        }
+
+        .chapter h2 {
+            font-size: 1.8rem;
+            background: linear-gradient(90deg, #00f7ff, #007bff);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 15px;
+        }
+
+        /* Neon Card Styles (Aligned to Middle, Slightly Wider) */
+        .definition, .summary-box, .reaction {
+            background: rgba(255, 255, 255, 0.1); /* Semi-transparent white */
+            border: 2px solid #ffffff; /* White neon border */
+            padding: 15px;
+            border-radius: 10px;
+            margin: 20px auto; /* Center the cards */
+            display: flex;
+            flex-direction: column;
+            align-items: center; /* Align content to center */
+            text-align: center; /* Center text inside cards */
+            box-shadow: 0 0 10px #ffffff, 0 0 20px #ffffff, 0 0 30px #00f7ff; /* Neon glow effect */
+            max-width: 85%; /* Slightly widened from 80% to 85% */
+        }
+
+        .definition.light-mode, .summary-box.light-mode, .reaction.light-mode {
+            background: rgba(255, 255, 255, 0.8);
+            color: #333;
+            border-color: #333;
+            box-shadow: 0 0 10px #333, 0 0 20px #333, 0 0 30px #00f7ff;
+        }
+
+        .summary-box h3, .definition strong {
+            color: #00f7ff;
+            font-size: 1.2rem;
+            margin-bottom: 10px;
+        }
+
+        /* Reaction Breakdown */
+        .reaction ol {
+            padding-left: 20px;
+            text-align: left; /* Left-align list items inside centered card */
+        }
+
+        .reaction li {
+            margin-bottom: 10px;
+        }
+
+        /* Equation Styles */
+        .equation {
+            background: rgba(0, 247, 255, 0.1);
+            border: 2px solid #00f7ff;
+            padding: 15px;
+            border-radius: 8px;
+            margin: 15px auto; /* Center the equation box */
+            position: relative;
+            text-align: center;
+            max-width: 85%; /* Slightly widened from 80% to 85% */
+        }
+
+        .copy-btn {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: #00f7ff;
+            color: #1a1c2c;
+            border: none;
+            padding: 5px 10px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 0.8rem;
+        }
+
+        /* Diagram Styles */
+        .diagram {
+            max-width: 100%;
+            margin: 20px auto;
+            display: block;
+            border-radius: 8px;
+        }
+
+        /* Animations */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Footer */
+        footer {
+            text-align: center;
+            padding: 20px;
+            background: rgba(10, 10, 30, 0.95);
+            color: #e0e0e0;
+            margin-top: 40px;
+        }
+
+        footer.light-mode {
+            background: rgba(255, 255, 255, 0.95);
+            color: #333;
+        }
+
+        .social-icons a {
+            color: #00f7ff;
+            margin: 0 10px;
+            font-size: 1.5rem;
+            text-decoration: none;
+        }
+
+        .social-icons img {
+            width: 30px;
+            height: 30px;
+            vertical-align: middle;
+        }
+
+        /* Responsive Adjustments */
+        @media (max-width: 768px) {
+            header h1 {
+                font-size: 1.5rem;
+            }
+
+            #search-bar {
+                width: 150px;
+            }
+
+            .chapter h2 {
+                font-size: 1.5rem;
+            }
+
+            .definition, .summary-box, .reaction, .equation {
+                max-width: 90%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>Organic Chemistry Notes</h1>
+        <div>
+            <button class="toc-toggle">☰</button>
+            <button class="theme-toggle">Toggle Theme</button>
+            <div class="search-container">
+                <input type="text" id="search-bar" placeholder="Search content...">
+            </div>
+        </div>
+    </header>
+
+    <nav class="toc">
+        <h2>Table of Contents</h2>
+        <ul>
+            <li><a href="#section-12.1">12.1 Introduction</a></li>
+            <li><a href="#section-12.2">12.2 Classification of Aldehydes, Ketones, and Carboxylic Acids</a></li>
+            <li><a href="#section-12.3">12.3 Nomenclature</a></li>
+            <li><a href="#section-12.4">12.4 Preparation of Aldehydes and Ketones</a></li>
+            <li><a href="#section-12.5">12.5 Preparation of Carboxylic Acids</a></li>
+            <li><a href="#section-12.6">12.6 Physical Properties</a></li>
+            <li><a href="#section-12.7">12.7 Polarity of Carbonyl Group</a></li>
+            <li><a href="#section-12.8">12.8 Chemical Properties of Aldehydes and Ketones</a></li>
+            <li><a href="#section-12.9">12.9 Chemical Properties of Carboxylic Acids</a></li>
+            <li><a href="#exercises">Exercises</a></li>
+        </ul>
+    </nav>
+
+    <div class="content">
+        <div class="chapter" id="section-12.1">
+            <h2>12.1 Introduction</h2>
+            <p>In the previous chapter, you learnt about the organic compounds which contain carbon–oxygen single bond. In this chapter, we are going to study the organic compounds containing carbon-oxygen double bond (>C=O) called carbonyl group, which is one of the most important functional group in organic chemistry.</p>
+            <div class="definition">
+                <strong>Carbonyl Group:</strong> A functional group characterized by a carbon-oxygen double bond (>C=O), found in aldehydes, ketones, and carboxylic acids.
+            </div>
+            <div class="summary-box">
+                <h3>Summary</h3>
+                <p>This section introduces the carbonyl group, highlighting its significance in organic chemistry and its presence in aldehydes, ketones, and carboxylic acids.</p>
+            </div>
+            <p><strong>Can you recall?</strong></p>
+            <ul>
+                <li>Draw the structures of the following compounds and classify them on the basis of C-O single bond and C=O double bond present in them: Ethyl alcohol, acetaldehyde, o-nitrophenol, diethyl ether, isopropyl alcohol, acetone.</li>
+                <li>What are carbonyl compounds?</li>
+            </ul>
+            <div class="reaction">
+                <h3>Carbonyl Structure</h3>
+                <ol>
+                    <li><strong>Carbonyl Carbon:</strong> The carbon atom double-bonded to oxygen.</li>
+                    <li><strong>Carbonyl Oxygen:</strong> The oxygen atom double-bonded to carbon.</li>
+                </ol>
+                <div class="equation">
+                    \[\ce{O=C(R)(R')}\]
+                    <button class="copy-btn">Copy</button>
+                </div>
+            </div>
+            <p>Both aldehydes and ketones contain a carbon–oxygen double bond as their functional group. Therefore, they are called carbonyl compounds. In aldehydes, carbonyl carbon is bonded to at least one hydrogen apart from an alkyl or aryl group. The functional group of aldehydes is -CHO, called the formyl group or aldehydic carbonyl group. In ketones, carbonyl carbon is bonded to two alkyl or aryl groups, either identical (R = R') or different (R ≠ R'). It is called the ketonic carbonyl group. The functional group of carboxylic acids is -COOH, called the carboxyl group. Due to the -OH group bonded to the (>C=O) group, carboxylic acids are distinct from aldehydes and ketones.</p>
+        </div>
+
+        <div class="chapter" id="section-12.2">
+            <h2>12.2 Classification of Aldehydes, Ketones, and Carboxylic Acids</h2>
+            <p>Aldehydes, ketones, and carboxylic acids are classified based on the nature of the carbon skeleton bonded to the (>C=O) group.</p>
+            <div class="summary-box">
+                <h3>Summary</h3>
+                <p>This section categorizes aldehydes, ketones, and carboxylic acids into aliphatic and aromatic types based on the carbon skeleton attached to the carbonyl group.</p>
+            </div>
+            <h3>12.2.1 Classification of Aldehydes</h3>
+            <p><strong>a. Aliphatic Aldehydes:</strong> Compounds where the –CHO group is attached directly to an sp3 hybridized (saturated) carbon atom are called aliphatic aldehydes. Exception: Formaldehyde (H-CHO) is classified as an aliphatic aldehyde though the –CHO group is not attached to any carbon.</p>
+            <div class="reaction">
+                <h3>Examples of Aliphatic Aldehydes</h3>
+                <ol>
+                    <li><strong>Acetaldehyde:</strong> \(\ce{CH3-CHO}\)</li>
+                    <li><strong>Propionaldehyde:</strong> \(\ce{CH3-CH2-CHO}\)</li>
+                </ol>
+                <div class="equation">
+                    \[\ce{R-CHO}\]
+                    <button class="copy-btn">Copy</button>
+                </div>
+            </div>
+            <p><strong>b. Aromatic Aldehydes:</strong> Compounds where the –CHO group is attached directly to an aromatic ring.</p>
+            <div class="reaction">
+                <h3>Examples of Aromatic Aldehydes</h3>
+                <ol>
+                    <li><strong>Benzaldehyde:</strong> \(\ce{C6H5-CHO}\)</li>
+                    <li><strong>Salicylaldehyde:</strong> \(\ce{C6H5(OH)-CHO}\)</li>
+                    <li><strong>p-Nitrobenzaldehyde:</strong> \(\ce{C6H5(NO2)-CHO}\)</li>
+                </ol>
+            </div>
+            <p><strong>Use your brain power:</strong> Classify the following as aliphatic and aromatic aldehydes.</p>
+            <div class="equation">
+                \[\ce{CHO-CH3, CHO-H, C6H5-CHO, C6H5(OH)-CHO}\]
+                <button class="copy-btn">Copy</button>
+            </div>
+            <h3>12.2.2 Classification of Ketones</h3>
+            <p>Ketones are classified as aliphatic and aromatic ketones.</p>
+            <p><strong>a. Aliphatic Ketones:</strong> Compounds where the >C=O group is attached to two alkyl groups.</p>
+            <div class="reaction">
+                <h3>Types of Aliphatic Ketones</h3>
+                <ol>
+                    <li><strong>Simple/Symmetrical Ketones:</strong> Both alkyl groups are identical.</li>
+                    <li><strong>Examples:</strong> Acetone (\(\ce{(CH3)2CO}\)), Diethyl ketone (\(\ce{(C2H5)2CO}\)).</li>
+                    <li><strong>Mixed/Unsymmetrical Ketones:</strong> Alkyl groups are different.</li>
+                    <li><strong>Examples:</strong> Ethyl methyl ketone (\(\ce{CH3-CO-C2H5}\)), Ethyl n-propyl ketone (\(\ce{C2H5-CO-CH2CH2CH3}\)).</li>
+                </ol>
+                <div class="equation">
+                    \[\ce{R-CO-R'}\]
+                    <button class="copy-btn">Copy</button>
+                </div>
+            </div>
+            <p><strong>b. Aromatic Ketones:</strong> Compounds where the >C=O group is attached to two aryl groups or one aryl and one alkyl group.</p>
+            <div class="reaction">
+                <h3>Examples of Aromatic Ketones</h3>
+                <ol>
+                    <li><strong>Acetophenone:</strong> \(\ce{C6H5-CO-CH3}\)</li>
+                    <li><strong>Benzophenone:</strong> \(\ce{C6H5-CO-C6H5}\)</li>
+                </ol>
+            </div>
+            <p><strong>Use your brain power:</strong> Classify the following as simple and mixed ketones: Benzophenone, acetone, butanone, acetophenone.</p>
+            <h3>12.2.3 Classification of Carboxylic Acids</h3>
+            <p>Carboxylic acids are classified as aliphatic and aromatic carboxylic acids.</p>
+            <p><strong>a. Aliphatic Carboxylic Acids:</strong> Compounds where the carboxyl (-COOH) group is bonded to an alkyl group. Exception: Formic acid (H-COOH) is classified as an aliphatic carboxylic acid.</p>
+            <div class="reaction">
+                <h3>Examples of Aliphatic Carboxylic Acids</h3>
+                <ol>
+                    <li><strong>Acetic Acid:</strong> \(\ce{CH3-COOH}\)</li>
+                    <li><strong>Propionic Acid:</strong> \(\ce{CH3-CH2-COOH}\)</li>
+                    <li><strong>Citric Acid:</strong> Tricarboxylic acid.</li>
+                    <li><strong>Oxalic Acid:</strong> Dicarboxylic acid.</li>
+                </ol>
+                <div class="equation">
+                    \[\ce{R-COOH}\]
+                    <button class="copy-btn">Copy</button>
+                </div>
+            </div>
+            <p><strong>b. Aromatic Carboxylic Acids:</strong> Compounds where one or more carboxyl groups are attached directly to the aromatic ring.</p>
+            <div class="reaction">
+                <h3>Examples of Aromatic Carboxylic Acids</h3>
+                <ol>
+                    <li><strong>Benzoic Acid:</strong> \(\ce{C6H5-COOH}\)</li>
+                    <li><strong>Phthalic Acid:</strong> \(\ce{C6H4(COOH)2}\)</li>
+                    <li><strong>Acetyl Salicylic Acid (Aspirin):</strong> \(\ce{C6H4(OCOCH3)COOH}\)</li>
+                </ol>
+            </div>
+        </div>
+
+        <div class="chapter" id="section-12.3">
+            <h2>12.3 Nomenclature of Aldehydes, Ketones, and Carboxylic Acids</h2>
+            <div class="summary-box">
+                <h3>Summary</h3>
+                <p>This section explains the trivial and IUPAC naming conventions for aldehydes, ketones, and carboxylic acids, including rules for substituted and alicyclic compounds.</p>
+            </div>
+            <h3>12.3.1 Nomenclature of Aldehydes and Carboxylic Acids</h3>
+            <p><strong>a. Trivial Names:</strong> Trivial names of aliphatic aldehydes are derived from the corresponding carboxylic acids by replacing 'ic acid' with 'aldehyde'. Substituents are labeled as α, β, γ, etc.</p>
+            <p><strong>b. IUPAC Names:</strong> Aldehydes are named as alkanals by replacing the 'e' of the parent alkane with 'al'. Carboxylic acids are named as alkanoic acids by replacing the 'e' with 'oic acid'. For alicyclic compounds, the suffix 'carbaldehyde' or 'cycloalkanecarboxylic acid' is used.</p>
+            <div class="reaction">
+                <h3>Examples of Naming</h3>
+                <ol>
+                    <li><strong>Formaldehyde:</strong> IUPAC: Methanal (\(\ce{H-CHO}\))</li>
+                    <li><strong>Acetic Acid:</strong> IUPAC: Ethanoic acid (\(\ce{CH3-COOH}\))</li>
+                    <li><strong>Benzaldehyde:</strong> IUPAC: Benzenecarbaldehyde (\(\ce{C6H5-CHO}\))</li>
+                </ol>
+            </div>
+            <h3>12.3.2 Nomenclature of Ketones</h3>
+            <p><strong>a. Trivial Names:</strong> Based on alkyl/aryl groups attached to the carbonyl carbon, written in alphabetical order followed by 'ketone'.</p>
+            <p><strong>b. IUPAC Names:</strong> Named as alkanones by replacing the 'e' of the parent alkane with 'one'. The carbonyl carbon is assigned the lowest possible number.</p>
+            <div class="reaction">
+                <h3>Examples of Ketone Naming</h3>
+                <ol>
+                    <li><strong>Acetone:</strong> IUPAC: Propanone (\(\ce{CH3-CO-CH3}\))</li>
+                    <li><strong>Ethyl methyl ketone:</strong> IUPAC: Butanone (\(\ce{CH3-CO-CH2CH3}\))</li>
+                </ol>
+                <div class="equation">
+                    \[\ce{R-CO-R'}\]
+                    <button class="copy-btn">Copy</button>
+                </div>
+            </div>
+            <div class="definition">
+                <strong>IUPAC Nomenclature:</strong> A systematic naming system where the longest carbon chain including the functional group is identified, and specific suffixes are used (e.g., -al for aldehydes, -one for ketones, -oic acid for carboxylic acids).
+            </div>
+        </div>
+
+        <div class="chapter" id="section-12.4">
+            <h2>12.4 Preparation of Aldehydes and Ketones</h2>
+            <div class="summary-box">
+                <h3>Summary</h3>
+                <p>Methods for preparing aldehydes and ketones include oxidation of alcohols, dehydrogenation, ozonolysis, hydration of alkynes, and reactions involving acyl chlorides, nitriles, and aromatic hydrocarbons.</p>
+            </div>
+            <h3>12.4.1 General Methods</h3>
+            <div class="reaction">
+                <h3>Oxidation of Alcohols</h3>
+                <ol>
+                    <li><strong>Primary Alcohols to Aldehydes:</strong> Using mild oxidizing agents.</li>
+                    <li><strong>Secondary Alcohols to Ketones:</strong> Using oxidizing agents like PCC.</li>
+                </ol>
+            </div>
+            <div class="reaction">
+                <h3>Dehydrogenation of Alcohols</h3>
+                <ol>
+                    <li>Vapors of primary/secondary alcohols passed over hot copper powder.</li>
+                </ol>
+            </div>
+            <div class="reaction">
+                <h3>Ozonolysis of Alkenes</h3>
+                <ol>
+                    <li>Alkene reacts with ozone to form ozonide.</li>
+                    <li>Ozonide decomposes with zinc dust and water to yield aldehydes/ketones.</li>
+                </ol>
+                <div class="equation">
+                    \[\ce{R-CH=CH-R' ->[O3][Zn/H2O] R-CHO + R'-CHO}\]
+                    <button class="copy-btn">Copy</button>
+                </div>
+            </div>
+            <h3>12.4.2 Other Methods</h3>
+            <div class="reaction">
+                <h3>Rosenmund Reduction (Acyl Chloride to Aldehyde)</h3>
+                <ol>
+                    <li>Acyl chloride reduced with H2 using Pd-BaSO4 catalyst.</li>
+                    <li>Produces aldehyde and HCl.</li>
+                </ol>
+                <div class="equation">
+                    \[\ce{R-COCl + H2 ->[Pd-BaSO4] R-CHO + HCl}\]
+                    <button class="copy-btn">Copy</button>
+                </div>
+            </div>
+            <div class="reaction">
+                <h3>From Nitriles</h3>
+                <ol>
+                    <li><strong>Aldehydes:</strong> Nitriles reduced to imine hydrochloride using SnCl2/HCl (Stephen reaction), followed by acid hydrolysis.</li>
+                    <li><strong>Ketones:</strong> Nitriles react with Grignard reagent, followed by acid hydrolysis.</li>
+                </ol>
+                <div class="equation">
+                    \[\ce{R-C#N + 2H ->[SnCl2/HCl][H3O+] R-CHO + NH4Cl}\]
+                    <button class="copy-btn">Copy</button>
+                </div>
+            </div>
+            <div class="reaction">
+                <h3>From Aromatic Hydrocarbons</h3>
+                <ol>
+                    <li><strong>Etard Reaction:</strong> Methyl arene oxidized with chromyl chloride to form benzaldehyde.</li>
+                    <li><strong>Friedel-Crafts Acylation:</strong> For aromatic ketones.</li>
+                </ol>
+                <div class="equation">
+                    \[\ce{C6H5-CH3 + CrO2Cl2 ->[CS2][H3O+] C6H5-CHO}\]
+                    <button class="copy-btn">Copy</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="chapter" id="section-12.5">
+            <h2>12.5 Preparation of Carboxylic Acids</h2>
+            <div class="summary-box">
+                <h3>Summary</h3>
+                <p>Carboxylic acids are prepared from nitriles, amides, acyl chlorides, anhydrides, esters, alkyl benzenes, alkenes, and Grignard reagents with CO2.</p>
+            </div>
+            <div class="reaction">
+                <h3>From Nitriles and Amides</h3>
+                <ol>
+                    <li>Nitriles hydrolyzed to amides, then to carboxylic acids using dilute HCl.</li>
+                </ol>
+                <div class="equation">
+                    \[\ce{R-C#N + 2H2O ->[dil.HCl][\Delta] R-COOH + NH4Cl}\]
+                    <button class="copy-btn">Copy</button>
+                </div>
+            </div>
+            <div class="reaction">
+                <h3>From Acyl Chlorides and Anhydrides</h3>
+                <ol>
+                    <li>Acyl chlorides hydrolyzed with water.</li>
+                    <li>Anhydrides hydrolyzed to carboxylic acids.</li>
+                </ol>
+                <div class="equation">
+                    \[\ce{R-COCl + H2O -> R-COOH + HCl}\]
+                    <button class="copy-btn">Copy</button>
+                </div>
+            </div>
+            <div class="reaction">
+                <h3>From Esters</h3>
+                <ol>
+                    <li>Acid hydrolysis with dilute HCl/H2SO4.</li>
+                    <li>Alkaline hydrolysis (saponification) with NaOH, followed by acidification.</li>
+                </ol>
+                <div class="equation">
+                    \[\ce{R-COO-R' + H2O ->[dil.H2SO4][\Delta] R-COOH + R'-OH}\]
+                    <button class="copy-btn">Copy</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="chapter" id="section-12.6">
+            <h2>12.6 Physical Properties</h2>
+            <div class="summary-box">
+                <h3>Summary</h3>
+                <p>This section discusses the intermolecular forces, boiling points, and solubility of aldehydes, ketones, and carboxylic acids, highlighting the role of hydrogen bonding and dipole-dipole interactions.</p>
+            </div>
+            <p><strong>12.6.1 Nature of Intermolecular Forces:</strong> Carbonyl compounds exhibit dipole-dipole attractions due to the polar C=O bond. Carboxylic acids form hydrogen bonds, leading to higher boiling points.</p>
+            <div class="equation">
+                \[\ce{\delta^+ C=O \delta^-}\]
+                <button class="copy-btn">Copy</button>
+            </div>
+            <p><strong>12.6.2 Physical State and Boiling Points:</strong> Formaldehyde is a gas, acetaldehyde is a volatile liquid, and higher aldehydes/ketones have increasing boiling points (Table 12.4).</p>
+            <p><strong>12.6.3 Solubility:</strong> Lower aldehydes and ketones are water-soluble due to hydrogen bonding with water. Solubility decreases with increasing molecular mass.</p>
+            <p><strong>12.6.4 Carboxylic Acids:</strong> Lower carboxylic acids are liquids with irritating odors; higher ones are waxy solids. They have high boiling points due to dimer formation via hydrogen bonding.</p>
+            <div class="equation">
+                \[\ce{R-COOH \cdot \cdot \cdot HOOC-R}\]
+                <button class="copy-btn">Copy</button>
+            </div>
+        </div>
+
+        <div class="chapter" id="section-12.7">
+            <h2>12.7 Polarity of Carbonyl Group</h2>
+            <div class="summary-box">
+                <h3>Summary</h3>
+                <p>The polarity of the carbonyl group arises from the electronegativity difference between carbon and oxygen, making the carbonyl carbon electrophilic and reactive toward nucleophiles.</p>
+            </div>
+            <div class="definition">
+                <strong>Electrophilic Carbon:</strong> The carbon in the carbonyl group, which is electron-deficient due to the polar C=O bond, making it susceptible to nucleophilic attack.
+            </div>
+            <div class="equation">
+                \[\ce{C=O <-> C^+-O^-}\]
+                <button class="copy-btn">Copy</button>
+            </div>
+        </div>
+
+        <div class="chapter" id="section-12.8">
+            <h2>12.8 Chemical Properties of Aldehydes and Ketones</h2>
+            <div class="summary-box">
+                <h3>Summary</h3>
+                <p>Aldehydes and ketones undergo nucleophilic addition reactions due to the electrophilic carbonyl carbon. Aldehydes are more reactive than ketones due to electronic and steric effects.</p>
+            </div>
+            <h3>12.8.1 Laboratory Tests</h3>
+            <div class="reaction">
+                <h3>Tests for Aldehydes</h3>
+                <ol>
+                    <li><strong>Schiff Test:</strong> Pink/red color with Schiff’s reagent.</li>
+                    <li><strong>Tollens’ Test:</strong> Silver mirror formation.</li>
+                    <li><strong>Fehling Test:</strong> Red precipitate of Cu2O.</li>
+                </ol>
+                <div class="equation">
+                    \[\ce{R-CHO + 2Ag(NH3)2^+ + 3OH^- -> R-COO^- + 2Ag + 4NH3 + 2H2O}\]
+                    <button class="copy-btn">Copy</button>
+                </div>
+            </div>
+            <div class="reaction">
+                <h3>Test for Ketones</h3>
+                <ol>
+                    <li><strong>Sodium Nitroprusside Test:</strong> Red coloration with NaOH.</li>
+                </ol>
+            </div>
+            <h3>12.8.2 Nucleophilic Addition Reactions</h3>
+            <div class="reaction">
+                <h3>Addition of HCN</h3>
+                <ol>
+                    <li>Forms cyanohydrins.</li>
+                    <li>Example: \(\ce{CH3-CHO + HCN -> CH3-CH(OH)CN}\)</li>
+                </ol>
+                <div class="equation">
+                    \[\ce{R-COR' + HCN -> R-C(OH)(CN)-R'}\]
+                    <button class="copy-btn">Copy</button>
+                </div>
+            </div>
+            <div class="reaction">
+                <h3>Addition of Alcohols</h3>
+                <ol>
+                    <li>Forms hemiacetals/acetals (aldehydes) or hemiketals/ketals (ketones).</li>
+                </ol>
+                <div class="equation">
+                    \[\ce{R-CHO + R'OH ->[dry HCl] R-CH(OH)OR' ->[R'OH] R-CH(OR')2}\]
+                    <button class="copy-btn">Copy</button>
+                </div>
+            </div>
+            <h3>12.8.3 Oxidation and Reduction</h3>
+            <div class="reaction">
+                <h3>Clemmensen Reduction</h3>
+                <ol>
+                    <li>Reduces carbonyl to methylene using Zn-Hg/HCl.</li>
+                    <li>Example: \(\ce{CH3-CO-CH3 ->[Zn-Hg/HCl] CH3-CH2-CH3}\)</li>
+                </ol>
+                <div class="equation">
+                    \[\ce{R-COR' + 4H ->[Zn-Hg/HCl] R-CH2-R' + H2O}\]
+                    <button class="copy-btn">Copy</button>
+                </div>
+            </div>
+            <h3>12.8.4 Electrophilic Substitution</h3>
+            <p>Aromatic aldehydes/ketones undergo nitration, sulfonation, etc., forming meta-products due to electron-withdrawing carbonyl groups.</p>
+        </div>
+
+        <div class="chapter" id="section-12.9">
+            <h2>12.9 Chemical Properties of Carboxylic Acids</h2>
+            <div class="summary-box">
+                <h3>Summary</h3>
+                <p>Carboxylic acids are acidic due to resonance-stabilized carboxylate ions. They undergo reactions to form acyl chlorides, amides, anhydrides, and are reduced to alcohols.</p>
+            </div>
+            <h3>12.9.1 Acidic Character</h3>
+            <p>Carboxyl group dissociates to form a resonance-stabilized carboxylate ion.</p>
+            <div class="equation">
+                \[\ce{R-COOH + H2O <=> R-COO^- + H3O^+}\]
+                <button class="copy-btn">Copy</button>
+            </div>
+            <h3>12.9.2 Laboratory Tests</h3>
+            <div class="reaction">
+                <h3>Tests for Carboxyl Group</h3>
+                <ol>
+                    <li><strong>Litmus Test:</strong> Turns blue litmus red.</li>
+                    <li><strong>Sodium Bicarbonate Test:</strong> CO2 effervescence.</li>
+                    <li><strong>Ester Test:</strong> Fruity smell with ethanol and H2SO4.</li>
+                </ol>
+            </div>
+            <h3>12.9.3 Formation of Acyl Chloride</h3>
+            <div class="reaction">
+                <ol>
+                    <li>Reaction with SOCl2: \(\ce{R-COOH + SOCl2 -> R-COCl + SO2 + HCl}\)</li>
+                </ol>
+                <div class="equation">
+                    \[\ce{R-COOH + SOCl2 ->[\Delta] R-COCl + SO2 + HCl}\]
+                    <button class="copy-btn">Copy</button>
+                </div>
+            </div>
+            <h3>12.9.4 Formation of Amide</h3>
+            <div class="reaction">
+                <ol>
+                    <li>Reaction with ammonia: \(\ce{R-COOH + NH3 -> R-COONH4 ->[\Delta] R-CONH2 + H2O}\)</li>
+                </ol>
+                <div class="equation">
+                    \[\ce{R-COOH + NH3 -> R-COONH4 ->[\Delta] R-CONH2 + H2O}\]
+                    <button class="copy-btn">Copy</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="chapter" id="exercises">
+            <h2>Exercises</h2>
+            <div class="summary-box">
+                <h3>Summary</h3>
+                <p>Exercises include multiple-choice questions, one-sentence answers, brief explanations, and detailed problems to test understanding of aldehydes, ketones, and carboxylic acids.</p>
+            </div>
+            <h3>1. Multiple Choice Questions</h3>
+            <ol>
+                <li>In the resonating structures A and B, the number of unshared electrons in valence shell present on oxygen respectively are:
+                    <ul>
+                        <li>a. 2, 4</li>
+                        <li>b. 2, 6</li>
+                        <li>c. 4, 6</li>
+                        <li>d. 6, 4</li>
+                    </ul>
+                </li>
+                <li>In the Wolf-Kishner reduction, alkyl aryl ketones are reduced to alkyl benzenes. During this change, ketones are first converted into:
+                    <ul>
+                        <li>a. acids</li>
+                        <li>b. alcohols</li>
+                        <li>c. hydrazones</li>
+                        <li>d. alkenes</li>
+                    </ul>
+                </li>
+            </ol>
+            <h3>2. One-Sentence Answers</h3>
+            <ol>
+                <li>What are aromatic ketones? <em>Ketones where the carbonyl group is attached to at least one aryl group.</em></li>
+                <li>Is phenyl acetic acid an aromatic carboxylic acid? <em>No, it is a side-chain aromatic acid as the -COOH group is not directly attached to the ring.</em></li>
+            </ol>
+        </div>
+    </div>
+
+    <footer>
+        <div class="social-icons">
+            <a href="https://www.instagram.com/scie.nceanimator?utm_source=ig_web_button_share_sheet&igsh=MTllNWU1bmtydTJ3MQ==" target="_blank">
+                <img src="https://upload.wikimedia.org/wikipedia/commons/a/a5/Instagram_icon.png" alt="Instagram">
+            </a>
+            <a href="https://whatsapp.com/channel/0029Vb5vGJp59PwYUO6GIn3G" target="_blank">
+                <img src="https://upload.wikimedia.org/wikipedia/commons/6/6b/WhatsApp.svg" alt="WhatsApp">
+            </a>
+            <a href="https://youtube.com/@meme__1004?si=IIrX5mtiv8hwpaTt" target="_blank">
+                <img src="https://upload.wikimedia.org/wikipedia/commons/b/b8/YouTube_play_button_icon_%282013%E2%80%932018%29.svg" alt="YouTube">
+            </a>
+        </div>
+    </footer>
+
+    <script>
+        // Theme Toggle
+        const themeToggle = document.querySelector('.theme-toggle');
+        themeToggle.addEventListener('click', () => {
+            document.body.classList.toggle('light-mode');
+            document.querySelectorAll('.chapter, header, footer').forEach(el => {
+                el.classList.toggle('light-mode');
+            });
+        });
+
+        // TOC Toggle
+        const tocToggle = document.querySelector('.toc-toggle');
+        const toc = document.querySelector('.toc');
+        tocToggle.addEventListener('click', () => {
+            toc.classList.toggle('open');
+        });
+
+        // Smooth Scroll
+        document.querySelectorAll('.toc a').forEach(anchor => {
+            anchor.addEventListener('click', function(e) {
+                e.preventDefault();
+                const targetId = this.getAttribute('href');
+                document.querySelector(targetId).scrollIntoView({ behavior: 'smooth' });
+                if (window.innerWidth <= 768) {
+                    toc.classList.remove('open');
+                }
+            });
+        });
+
+        // Live Search
+        const searchBar = document.querySelector('#search-bar');
+        searchBar.addEventListener('input', () => {
+            const searchTerm = searchBar.value.toLowerCase();
+            document.querySelectorAll('.chapter').forEach(chapter => {
+                const text = chapter.textContent.toLowerCase();
+                chapter.style.display = text.includes(searchTerm) ? 'block' : 'none';
+            });
+        });
+
+        // Copy to Clipboard
+        document.querySelectorAll('.copy-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const equation = btn.parentElement.textContent.replace('Copy', '').trim();
+                navigator.clipboard.writeText(equation).then(() => {
+                    btn.textContent = 'Copied!';
+                    setTimeout(() => btn.textContent = 'Copy', 2000);
+                });
+            });
+        });
+
+        // Scroll Animations
+        const chapters = document.querySelectorAll('.chapter');
+        const observer = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    entry.target.style.animation = 'fadeIn 0.5s ease-in';
+                }
+            });
+        }, { threshold: 0.1 });
+
+        chapters.forEach(chapter => observer.observe(chapter));
+    </script>
+</body>
+</html>
